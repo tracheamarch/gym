@@ -16,6 +16,7 @@
             --muted: #a0a0a0;
             --danger: #cf6679;
             --warning: #ffb74d;
+            --success: #4caf50;
         }
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -26,19 +27,44 @@
             padding-bottom: 80px;
             padding-top: env(safe-area-inset-top);
         }
+        
+        /* HEADER & PROGRESS BAR */
         header {
             background-color: var(--card);
-            padding: 15px;
             position: sticky;
             top: 0;
             z-index: 100;
             border-bottom: 1px solid #333;
+        }
+        .header-content {
+            padding: 15px;
             display: flex;
             justify-content: space-between;
             align-items: center;
         }
         h1 { margin: 0; font-size: 1.2rem; font-weight: 800; letter-spacing: -0.5px;}
         
+        .progress-container {
+            width: 100%;
+            height: 6px;
+            background: #2a2a2a;
+            position: relative;
+        }
+        .progress-bar {
+            height: 100%;
+            background: var(--secondary);
+            width: 0%;
+            transition: width 0.3s ease, background-color 0.3s ease;
+        }
+        .progress-text {
+            position: absolute;
+            right: 5px;
+            top: -20px;
+            font-size: 0.7rem;
+            color: var(--secondary);
+            font-weight: bold;
+        }
+
         .header-controls { display: flex; gap: 10px; }
         .control-btn {
             background: #333;
@@ -58,14 +84,12 @@
             padding: 15px;
             font-size: 0.9rem;
             border-bottom: 1px solid #444;
-            display: none; /* Hidden by default */
+            display: none;
             animation: fadeIn 0.3s ease;
         }
         .intention-banner.active { display: block; }
         .intention-title { font-weight: bold; margin-bottom: 5px; display: block; }
         .intention-text { color: var(--muted); line-height: 1.4; }
-        
-        /* Week Colors */
         .week-deload { border-left: 4px solid var(--warning); }
         .week-intense { border-left: 4px solid var(--danger); }
         .week-normal { border-left: 4px solid var(--primary); }
@@ -113,7 +137,10 @@
             padding: 15px;
             margin-bottom: 20px;
             box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: opacity 0.3s ease;
         }
+        .exercise-card.fully-done { opacity: 0.5; } /* "Ghost" effect for done exercises */
+
         .ex-header {
             display: flex;
             justify-content: space-between;
@@ -209,11 +236,7 @@
             max-width: 500px;
             margin: 40px auto;
         }
-        .close-modal {
-            float: right;
-            font-size: 1.5rem;
-            cursor: pointer;
-        }
+        .close-modal { float: right; font-size: 1.5rem; cursor: pointer; }
         .week-grid {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
@@ -233,11 +256,7 @@
             background: rgba(3, 218, 198, 0.1);
             color: var(--secondary);
         }
-        .week-desc {
-            font-size: 0.75rem;
-            color: var(--muted);
-            margin-top: 5px;
-        }
+        .week-desc { font-size: 0.75rem; color: var(--muted); margin-top: 5px; }
 
         /* Timer Overlay */
         #timer-overlay {
@@ -286,10 +305,16 @@
 <body>
 
 <header>
-    <h1>Nippard Essentials</h1>
-    <div class="header-controls">
-        <button class="control-btn" onclick="openModal('principlesModal')">Rules</button>
-        <button class="control-btn week-btn" onclick="openModal('weekModal')" id="weekBtn">Week 1</button>
+    <div class="header-content">
+        <h1>Nippard Essentials</h1>
+        <div class="header-controls">
+            <button class="control-btn" onclick="openModal('principlesModal')">Rules</button>
+            <button class="control-btn week-btn" onclick="openModal('weekModal')" id="weekBtn">Week 1</button>
+        </div>
+    </div>
+    <div class="progress-container">
+        <div class="progress-bar" id="progressBar"></div>
+        <div class="progress-text" id="progressText">0%</div>
     </div>
 </header>
 
@@ -311,7 +336,7 @@
     <button class="data-btn" onclick="exportData()">⬇️ Backup</button>
     <button class="data-btn" onclick="document.getElementById('importFile').click()">⬆️ Restore</button>
     <input type="file" id="importFile" style="display:none" onchange="importData(this)">
-    <p style="font-size: 0.7rem; color: #555;">v2.0 - With Week & Date Tracking</p>
+    <p style="font-size: 0.7rem; color: #555;">v3.0 - Progress Bar Edition</p>
 </div>
 
 <div id="timer-overlay">
@@ -341,20 +366,17 @@
     <div class="modal-content">
         <span class="close-modal" onclick="closeModal('weekModal')">&times;</span>
         <h2>Select Week</h2>
-        <p style="color:var(--muted); font-size:0.9rem;">Tap a week to set the program phase.</p>
-        <div class="week-grid" id="weekGrid">
-            </div>
+        <div class="week-grid" id="weekGrid"></div>
         <div style="margin-top:20px; font-size:0.85rem; color:#777; border-top:1px solid #333; padding-top:10px;">
             <strong>Phase Guide:</strong><br>
-            Weeks 1-4: Accumulation (Base)<br>
-            Week 5: Deload (Recovery)<br>
-            Weeks 6-8: Intensification (Push!)
+            Weeks 1-4: Accumulation<br>
+            Week 5: Deload<br>
+            Weeks 6-8: Intensification
         </div>
     </div>
 </div>
 
 <script>
-    // --- Data & Config ---
     const defaultProgram = {
         currentWeek: 1,
         days: [
@@ -414,15 +436,11 @@
         logs: {}
     };
 
-    // Load Data
     const savedData = localStorage.getItem('nippardTrackerData');
     if (savedData) {
         const loaded = JSON.parse(savedData);
         appData = { ...appData, ...loaded };
-        // Ensure structure updates if code changed
         if(!appData.program.currentWeek) appData.program.currentWeek = 1; 
-        
-        // Migrate old day structure if needed (add lastDate if missing)
         appData.program.days.forEach((d, i) => {
              if(loaded.program.days[i] && loaded.program.days[i].lastDate) {
                  d.lastDate = loaded.program.days[i].lastDate;
@@ -440,6 +458,8 @@
     const weekBtn = document.getElementById('weekBtn');
     const intentionBanner = document.getElementById('intentionBanner');
     const lastDateEl = document.getElementById('lastPerformedDate');
+    const progressBar = document.getElementById('progressBar');
+    const progressText = document.getElementById('progressText');
 
     // --- Rendering ---
     function init() {
@@ -447,15 +467,13 @@
         updateWeekDisplay();
         renderDays();
         renderWorkout();
+        updateProgress(); // Initial check
     }
 
     function updateWeekDisplay() {
         const wk = appData.program.currentWeek || 1;
         const info = weekData[wk];
-        
         weekBtn.innerText = `Week ${wk}`;
-        
-        // Update Banner
         intentionBanner.className = `intention-banner active ${info.css}`;
         document.getElementById('intentionTitle').innerText = info.title;
         document.getElementById('intentionText').innerText = info.text;
@@ -471,6 +489,7 @@
                 appData.currentDay = day.id;
                 renderDays();
                 renderWorkout();
+                updateProgress(); // Recalculate when changing days
                 saveData();
             };
             daySelector.appendChild(chip);
@@ -480,21 +499,25 @@
     function renderWorkout() {
         container.innerHTML = '';
         const day = appData.program.days.find(d => d.id === appData.currentDay);
-        
-        // Show Last Date
         lastDateEl.innerText = day.lastDate ? `Last completed: ${day.lastDate}` : "Not yet performed";
 
         day.exercises.forEach((ex, exIndex) => {
             const card = document.createElement('div');
             card.className = 'exercise-card';
+            card.id = `card-${exIndex}`; // For easy styling later
             
-            // History
+            // Check if fully done
+            let setsDone = 0;
+            for(let i=1; i<=ex.sets; i++) {
+                if(appData.logs[`${appData.currentDay}-${exIndex}-${i}`]?.done) setsDone++;
+            }
+            if(setsDone === ex.sets) card.classList.add('fully-done');
+
             const lastLog = appData.history[ex.name] || null;
             const historyHtml = lastLog 
-                ? `Last: ${lastLog.weight}lbs x ${lastLog.reps} <span style="color:#666; font-weight:normal">(${lastLog.date})</span><br> Note: ${lastLog.note || '-'}`
+                ? `Last: ${lastLog.weight}lbs x ${lastLog.reps} <span style="color:#666;">(${lastLog.date})</span><br> Note: ${lastLog.note || '-'}`
                 : 'No history yet';
 
-            // Sets
             let setsHtml = `
                 <div class="set-row set-header">
                     <div>SET</div>
@@ -515,7 +538,7 @@
                         <input type="number" placeholder="-" value="${savedSet.weight || ''}" onchange="updateLog('${setId}', 'weight', this.value, '${ex.name}')">
                         <input type="number" placeholder="${ex.reps}" value="${savedSet.reps || ''}" onchange="updateLog('${setId}', 'reps', this.value, '${ex.name}')">
                         <input type="number" placeholder="-" value="${savedSet.rpe || ''}" onchange="updateLog('${setId}', 'rpe', this.value, '${ex.name}')">
-                        <button class="check-btn ${savedSet.done ? 'completed' : ''}" onclick="toggleSet('${setId}', ${ex.rest}, this)">✓</button>
+                        <button class="check-btn ${savedSet.done ? 'completed' : ''}" onclick="toggleSet('${setId}', ${ex.rest}, this, ${exIndex})">✓</button>
                     </div>
                 `;
             }
@@ -536,24 +559,46 @@
         });
     }
 
+    // --- Progress Logic ---
+    function updateProgress() {
+        const day = appData.program.days.find(d => d.id === appData.currentDay);
+        let totalSets = 0;
+        let completedSets = 0;
+
+        day.exercises.forEach((ex, exIndex) => {
+            totalSets += ex.sets;
+            for(let i=1; i<=ex.sets; i++) {
+                const setId = `${appData.currentDay}-${exIndex}-${i}`;
+                if(appData.logs[setId]?.done) completedSets++;
+            }
+        });
+
+        const pct = totalSets === 0 ? 0 : Math.round((completedSets / totalSets) * 100);
+        progressBar.style.width = `${pct}%`;
+        progressText.innerText = `${completedSets}/${totalSets} (${pct}%)`;
+
+        if(pct === 100) {
+            progressBar.style.backgroundColor = 'var(--success)';
+            progressText.style.color = 'var(--success)';
+        } else {
+            progressBar.style.backgroundColor = 'var(--secondary)';
+            progressText.style.color = 'var(--secondary)';
+        }
+    }
+
     // --- Actions ---
     function updateLog(setId, field, value, exName) {
         if (!appData.logs[setId]) appData.logs[setId] = {};
         appData.logs[setId][field] = value;
-        
-        // Update History Logic
         if (field === 'weight' || field === 'reps') {
             const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
             const currentNote = appData.program.days.find(d => d.id === appData.currentDay).exercises.find(e => e.name === exName).notes;
-            
             appData.history[exName] = {
                 date: today,
                 weight: appData.logs[setId].weight || '-',
                 reps: appData.logs[setId].reps || '-',
                 note: currentNote
             };
-
-            // Also update the "Last Performed" date for the whole workout Day
             const day = appData.program.days.find(d => d.id === appData.currentDay);
             day.lastDate = today;
             lastDateEl.innerText = `Last completed: ${today}`;
@@ -561,7 +606,7 @@
         saveData();
     }
 
-    function toggleSet(setId, restTime, btn) {
+    function toggleSet(setId, restTime, btn, exIndex) {
         if (!appData.logs[setId]) appData.logs[setId] = {};
         const isDone = !appData.logs[setId].done;
         appData.logs[setId].done = isDone;
@@ -569,14 +614,32 @@
         if (isDone) {
             btn.classList.add('completed');
             startTimer(restTime);
-            // Trigger date update if not already done
+            // Update last performed date
             const day = appData.program.days.find(d => d.id === appData.currentDay);
             day.lastDate = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
             lastDateEl.innerText = `Last completed: ${day.lastDate}`;
-            saveData();
         } else {
             btn.classList.remove('completed');
-            saveData();
+        }
+        
+        // Update progress and exercise styling
+        updateProgress();
+        checkExerciseCompletion(exIndex);
+        saveData();
+    }
+
+    function checkExerciseCompletion(exIndex) {
+        const day = appData.program.days.find(d => d.id === appData.currentDay);
+        const ex = day.exercises[exIndex];
+        let setsDone = 0;
+        for(let i=1; i<=ex.sets; i++) {
+            if(appData.logs[`${appData.currentDay}-${exIndex}-${i}`]?.done) setsDone++;
+        }
+        
+        const card = document.getElementById(`card-${exIndex}`);
+        if(card) {
+            if(setsDone === ex.sets) card.classList.add('fully-done');
+            else card.classList.remove('fully-done');
         }
     }
 
@@ -599,15 +662,11 @@
         }
     }
 
-    // --- Modal & Week Logic ---
+    // --- Modal & Week ---
     function openModal(id) { document.getElementById(id).style.display = 'block'; }
     function closeModal(id) { document.getElementById(id).style.display = 'none'; }
-    
-    // Close modal when clicking outside
     window.onclick = function(event) {
-        if (event.target.className === 'modal') {
-            event.target.style.display = "none";
-        }
+        if (event.target.className === 'modal') event.target.style.display = "none";
     }
 
     function renderWeekSelector() {
@@ -621,7 +680,7 @@
                 appData.program.currentWeek = i;
                 saveData();
                 updateWeekDisplay();
-                renderWeekSelector(); // Re-render to show active state
+                renderWeekSelector();
                 closeModal('weekModal');
             };
             grid.appendChild(div);
@@ -639,7 +698,6 @@
         timeRemaining = seconds;
         timerOverlay.style.display = 'flex';
         updateTimerDisplay();
-        
         timerInterval = setInterval(() => {
             timeRemaining--;
             if (timeRemaining <= 0) {
@@ -668,7 +726,6 @@
         updateTimerDisplay();
     }
 
-    // --- Export/Import ---
     function exportData() {
         const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(appData));
         const downloadAnchorNode = document.createElement('a');
@@ -690,16 +747,12 @@
                 saveData();
                 init();
                 alert('Data restored!');
-            } catch (err) {
-                alert('Error reading file');
-            }
+            } catch (err) { alert('Error reading file'); }
         };
         reader.readAsText(file);
     }
 
-    // Start
     init();
-
 </script>
 </body>
 </html>
